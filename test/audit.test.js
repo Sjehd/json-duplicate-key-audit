@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {scanDuplicates,auditFile,walk}=require('../src/audit');
+test('finds duplicate keys in the same object',()=>{const r=scanDuplicates('{"a":1,"a":2}');assert.equal(r.length,1);assert.equal(r[0].key,'a');assert.deepEqual(r[0].duplicate,{line:1,column:8,offset:7});});
+test('decodes escaped keys before comparing',()=>assert.equal(scanDuplicates('{"a":1,"\\u0061":2}').length,1));
+test('checks nested objects independently',()=>assert.equal(scanDuplicates('{"x":{"k":1,"k":2},"y":{"k":3}}').length,1));
+test('does not flag same key in separate objects',()=>assert.deepEqual(scanDuplicates('[{"id":1},{"id":2}]'),[]));
+test('ignores key-like text inside strings',()=>assert.deepEqual(scanDuplicates('{"text":"\\\"x\\\":1","x":2}'),[]));
+test('reports multiple duplicate occurrences',()=>assert.equal(scanDuplicates('{"x":1,"x":2,"x":3}').length,2));
+test('rejects invalid JSON instead of reporting misleading duplicates',()=>assert.throws(()=>scanDuplicates('{"x":1,}'),SyntaxError));
+test('reads files and walks JSON directories',()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'json-dupe-'));try{fs.mkdirSync(path.join(dir,'sub'));fs.writeFileSync(path.join(dir,'sub','a.json'),'{"v":1,"v":2}');assert.equal(auditFile(path.join(dir,'sub','a.json')).issues.length,1);assert.equal(walk(dir).length,1);}finally{fs.rmSync(dir,{recursive:true,force:true});}});
+test('reports line and column for multiline documents',()=>{const r=scanDuplicates('{\n "v": 1,\n "v": 2\n}');assert.deepEqual(r[0].duplicate,{line:3,column:2,offset:12});});
